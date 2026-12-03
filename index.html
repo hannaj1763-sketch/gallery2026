@@ -716,7 +716,14 @@
     #songPlayer .sp-top { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid rgba(255,255,255,.08); }
     #songPlayer .sp-top button { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); color: #fff; border-radius: 999px; padding: 7px 14px; font-size: 14px; cursor: pointer; font-family: inherit; }
     #songPlayer .sp-top span { font-size: 14px; font-weight: 700; color: #e6c294; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #songPlayer iframe { flex: 1; width: 100%; border: 0; background: #0d1117; }
+    #songPlayer iframe { flex: 1; width: 100%; border: 0; background: #faf6ff; }
+    /* 게임을 여는 동안: 검은 화면 대신 밝은 '불러오는 중' 화면 */
+    #songPlayer { position: fixed; }
+    #songPlayer .sp-load { position: absolute; left: 0; right: 0; bottom: 0; top: var(--spTop, 56px); z-index: 2; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+      background: radial-gradient(circle at 50% 40%, #fff 0%, #f6f0ff 60%, #efe6ff 100%); color: #6b4fa0; font-size: 15px; font-weight: 700; }
+    #songPlayer.loading .sp-load { display: flex; }
+    #songPlayer .sp-load i { width: 38px; height: 38px; border-radius: 50%; border: 4px solid #e9ddff; border-top-color: #a78bfa; animation: spSpin .8s linear infinite; }
+    @keyframes spSpin { to { transform: rotate(360deg); } }
     .adb { display: inline-block; background: #fbbf24; color: #111; font: 800 10.5px/1 Arial, sans-serif; letter-spacing: .3px; padding: 3px 4px 2px; border-radius: 3px; vertical-align: 2px; }   /* 유튜브처럼 노란 AD 표시 */
     .tk-btn .adb, .lock-head button .adb { background: #111; color: #fbbf24; }   /* 주황 버튼 위에서는 검은 바탕 */
     /* 🔖 광고 문구 숨기기: body.no-ad 이면 광고 표시·문구만 안 보여요 (코드는 그대로) */
@@ -1522,7 +1529,8 @@
     </div>
   </div>
   <script>   // 같은 창에서 이미 작가를 골랐거나(특별전에서 돌아올 때), 바로 가기 주소로 들어오면 작가 목록은 건너뛰어요
-    try { if (sessionStorage.getItem('agjj_hub') || location.search) document.getElementById('artistHub').style.display = 'none'; } catch (e) {}
+    try { if (sessionStorage.getItem('agjj_hub') || location.search) { document.getElementById('artistHub').style.display = 'none';
+      if (!location.search) document.addEventListener('DOMContentLoaded', () => setTimeout(() => { const a = document.querySelector('.view-container.active'); if ((!a || a.id === 'view-3d') && typeof switchView === 'function') switchView('gallery'); }, 0)); } } catch (e) {}
   </script>
   <!-- 📖 BBB (작가 목록에서 들어가는 별도 공간) -->
   <div id="bbbFull" class="bbb-full"><div class="bbb-top"><button onclick="goBack()">← <span data-i18n="back">돌아가기</span></button><b>📖 BBB</b><div class="cb-r"><button onclick="openCommon('talk')"><b>💬</b><span data-i18n="talk">아트톡</span></button><button onclick="openCommon('senior')"><b>🌿</b><span data-i18n="care">Art Care</span></button><button onclick="openCommon('my')"><b>👤</b><span data-i18n="my">My</span></button><button onclick="openLang()"><b>🌐</b><span class="langCode">KO</span></button><button class="help-btn" onclick="toggleHelp()" aria-pressed="false"><b>❓</b><span data-i18n="help">도움말</span></button></div></div><iframe id="bbbFrame2" title="BBB 말씀 갤러리" allow="autoplay; fullscreen"></iframe></div>
@@ -2371,7 +2379,7 @@
       window.scrollTo(0, 0);
       stopShorts();
       const { lobby, rare } = pangPools();
-      const src = id => (allArtworks.find(a => a.id === id) || {}).src || '';
+      const src = id => { const a = allArtworks.find(x => x.id === id); return a ? artThumb(a) : ''; };   // 작은 썸네일 (빠르고 인터넷 없이도 보여요)
       document.getElementById('pangStages').innerHTML = PANG_STAGES.map(st => {
         const open = rare.length >= st.rare;
         const best = lsGet('agjj_pang_best_' + st.n, 0);
@@ -3790,7 +3798,8 @@
       allArtworks = artworks;
       await loadCatalog();
       await loadExhibitions();
-      await cloudStart();                 // 앱: 구글 로그인 + 서버에 저장된 입장권·My Collection 불러오기
+      // 앱: 구글 로그인 + 서버 기록 불러오기 — 인터넷이 없거나 느리면 기다리지 않고 먼저 화면을 보여줘요 (로그인은 뒤에서 계속)
+      await Promise.race([cloudStart().catch(e => console.log('cloudStart', e)), new Promise(r => setTimeout(r, navigator.onLine === false ? 0 : 5000))]);
       artworks = visibleArtworks(allArtworks);
       renderVisitBar();
       visitTick();
@@ -3931,19 +3940,18 @@
     // 📖 BBB: JJ 갤러리 밖, 작가 목록에서 들어가는 별도 공간
     function enterBBB(card) {
       const f = document.getElementById('bbbFrame2'); if (!f.dataset.on) { f.dataset.on = 1; setFrameSrc(f, BBB_SITE); }
-      enterArtist(card, true);
-      setTimeout(() => document.getElementById('bbbFull').classList.add('on'), 600); navPush('bbb');
+      document.getElementById('bbbFull').classList.add('on');      // 바로 아래에 펼쳐 두고
+      enterArtist(card, true); navPush('bbb');                     // 작가 목록만 살짝 사라져요
     }
     function closeBBB() { document.getElementById('bbbFull').classList.remove('on'); openHub(); }
+    // 작가 고르기 → 갤러리: 예전에는 카드 그림이 화면 가득 커지는 효과였는데,
+    // 그림이 늦게 뜨면 검은 상자가 화면 반을 덮었다가 사라져서 → 갤러리를 먼저 그리고 작가 목록만 0.25초에 부드럽게 사라지게 바꿨어요
     function enterArtist(card, keepHub) {
-      const h = document.getElementById('artistHub'), img = card.querySelector('.ah-img'), r = img.getBoundingClientRect();
-      if (!keepHub) { try { sessionStorage.setItem('agjj_hub', '1'); } catch (e) {} document.body.classList.remove('common-mode'); setTimeout(() => switchView('gallery'), 300); }
-      const g = document.createElement('div'); g.className = 'ah-grow';
-      g.style.cssText = `left:${r.left}px; top:${r.top}px; width:${r.width}px; height:${r.height}px; background-image:${img.style.backgroundImage}`;
-      document.body.appendChild(g);
-      requestAnimationFrame(() => requestAnimationFrame(() => { g.style.left = '0px'; g.style.top = '0px'; g.style.width = '100vw'; g.style.height = '100vh'; g.style.borderRadius = '0px'; }));
-      setTimeout(() => { h.style.display = 'none'; g.style.opacity = '0'; }, 650);       // 카드가 화면 가득 → 갤러리가 드러나요
-      setTimeout(() => g.remove(), 1300);
+      const h = document.getElementById('artistHub');
+      if (!keepHub) { try { sessionStorage.setItem('agjj_hub', '1'); } catch (e) {} document.body.classList.remove('common-mode'); switchView('gallery'); }
+      window.scrollTo(0, 0);
+      h.style.transition = 'opacity .25s'; h.classList.add('out');
+      setTimeout(() => { h.style.display = 'none'; h.classList.remove('out'); h.style.transition = ''; }, 260);
     }
 
     // =====================================================================
@@ -4678,8 +4686,17 @@
       if (playerEl && frameEl) {
         if (titleEl) titleEl.innerText = title;
         setFrameSrc(frameEl, url);
+        // 불러오는 동안 밝은 '불러오는 중' 화면 → 게임이 그려지면 사라져요 (최대 6초)
+        let ld = playerEl.querySelector('.sp-load');
+        if (!ld) { ld = document.createElement('div'); ld.className = 'sp-load'; ld.innerHTML = '<i></i><span>불러오는 중…</span>'; playerEl.appendChild(ld); }
+        const top = playerEl.querySelector('.sp-top'); if (top) playerEl.style.setProperty('--spTop', top.offsetHeight + 'px');
+        playerEl.classList.add('loading');
+        const done = () => playerEl.classList.remove('loading');
+        const nf = document.getElementById('songFrame'); if (nf) nf.addEventListener('load', () => setTimeout(done, 120), { once: true });
+        clearTimeout(window.__spT); window.__spT = setTimeout(done, 6000);
         playerEl.classList.add('on');
         document.body.style.overflow = 'hidden';
+        if (top) requestAnimationFrame(() => playerEl.style.setProperty('--spTop', top.offsetHeight + 'px'));
       } else {
         window.open(url, '_blank', 'noopener,noreferrer');
       }
@@ -6503,9 +6520,25 @@
       track('open'); checkBadges(true);
 
       // ---------------- 📶 오프라인 (서비스 워커) ----------------
+      // 원본 그림이 안 열리면(인터넷 없음) 휴대폰에 저장된 중간 크기 썸네일로 바꿔 보여줘요
+      document.addEventListener('error', e => {
+        const t = e.target; if (!t || t.tagName !== 'IMG' || t.dataset.fb) return;
+        const m = String(t.src || '').match(/artworks\/(\d{2,3})\//); if (!m) return;
+        t.dataset.fb = '1'; t.src = 'thumbs/m/' + m[1] + '.webp';
+      }, true);
       try {
-        if ('serviceWorker' in navigator && /^https:/.test(location.protocol) && /github\.io$/.test(location.hostname))
-          window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.log('SW 등록 실패', e)));
+        if ('serviceWorker' in navigator && ((/^https:/.test(location.protocol) && /github\.io$/.test(location.hostname)) || location.hostname === 'localhost')) {
+          const regAll = () => {
+            navigator.serviceWorker.register('sw.js').catch(e => console.log('SW 등록 실패', e));
+            // 다른 저장소에 있는 게임들도 미리 저장해 두기 → 한 번도 안 열어 본 게임도 인터넷 없이 열려요
+            setTimeout(() => {
+              if (navigator.onLine === false) return;
+              ['art-flight', 'korean-word-chain', 'k-snack-combo-tycoon', 'color-merge', 'Drive-3D', 'JJ-MUSIC', 'BBB-BIBLE-CARD']
+                .forEach(r => navigator.serviceWorker.register('/' + r + '/sw.js', { scope: '/' + r + '/' }).catch(() => {}));
+            }, 6000);
+          };
+          if (document.readyState === 'complete') regAll(); else window.addEventListener('load', regAll);
+        }
       } catch (e) {}
     })();
   </script>

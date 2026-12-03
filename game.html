@@ -168,10 +168,14 @@
     }
     const imgOf = {};
     tree.forEach(t => { const p = t.path.split('/'); if (p.length === 3 && p[0] === 'artworks' && /\.(jpe?g|png|webp)$/i.test(p[2]) && !imgOf[p[1]]) imgOf[p[1]] = t.path; });
+    // 📶 인터넷이 없을 때: 휴대폰에 저장된 썸네일 목록으로 대신해요
+    if (!Object.keys(imgOf).length) { try { const j = await (await fetch('thumbs/index.json')).json(); (j.works || []).forEach(w => { imgOf[w.id] = 'thumb'; }); } catch (e) {} }
     if (ids.length < 6) ids = ids.concat(Object.keys(imgOf).filter(k => k !== '01' && !ids.includes(k)).sort());
     ids = ids.filter(id => imgOf[id]).slice(0, 6);
-    ART = ids.map((id, i) => ({ src: rawUrl(imgOf[id]), c: COLORS[i], rare: false }))
-      .concat(rare.filter(id => imgOf[id]).map(id => ({ src: rawUrl(imgOf[id]), c: '#ffd86b', rare: true })));
+    // 보석 그림은 작게 보여서, 휴대폰에 미리 저장된 썸네일(thumbs/NN.webp)을 써요 → 빠르고 인터넷 없이도 돼요
+    const pic = id => /^\d{2,3}$/.test(id) ? `thumbs/${id}.webp` : rawUrl(imgOf[id]);
+    ART = ids.map((id, i) => ({ src: pic(id), c: COLORS[i], rare: false }))
+      .concat(rare.filter(id => imgOf[id]).map(id => ({ src: pic(id), c: '#ffd86b', rare: true })));
     await Promise.all(ART.map(a => new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = a.src; })));
     $('preview').innerHTML = ART.map(a => `<div class="${a.rare ? 'rare' : ''}" style="background-image:url('${a.src}'); --c:${a.c}"></div>`).join('');
     if (ART.length >= 4 && ticketOk) $('startBtn').disabled = false;

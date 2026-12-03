@@ -206,7 +206,11 @@
     if (!EX || (EX.card && EX.card !== CODE)) return fail('아트빔을 확인하지 못했어요.<br>아트빔 뒷면의 QR을 휴대폰 카메라로 다시 찍어 주세요.');
 
     let tree;
-    try { tree = await repoTree(); } catch (e) { return fail('작품을 불러오지 못했어요.<br>잠시 뒤 다시 열어 주세요.'); }
+    try { tree = await repoTree(); } catch (e) {
+      // 📶 인터넷이 없으면 휴대폰에 저장된 썸네일 목록으로
+      try { const j = await (await fetch('thumbs/index.json')).json(); tree = (j.works || []).map(w => ({ path: `artworks/${w.id}/image.jpg` })); } catch (e2) {}
+      if (!tree || !tree.length) return fail('작품을 불러오지 못했어요.<br>잠시 뒤 다시 열어 주세요.');
+    }
     const imgOf = {};
     tree.forEach(t => {
       const p = t.path.split('/');
@@ -237,7 +241,7 @@
     $('works').innerHTML = works.map((w, i) => `
       <div class="work" id="w${i}">
         <div class="light"></div>
-        <div class="frame"><img alt="${w.title}" data-src="${w.src}"></div>
+        <div class="frame"><img alt="${w.title}" data-src="${w.src}" onerror="this.onerror=null;this.src='thumbs/m/${w.id}.webp'"></div>
         <div class="label">
           <div class="t">${w.title}</div>
           <div class="a">JJ${w.date ? ' · ' + prettyDate(w.date) : ''}</div>

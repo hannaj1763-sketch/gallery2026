@@ -131,6 +131,8 @@ async function loadList() {
   let files = [];
   try { const r = await fetch(`files.json?t=${Math.floor(Date.now() / 60000)}`); if (r.ok) files = (await r.json()).files || []; } catch (e) {}
   const imgOf = {};
+  // 📶 인터넷이 없을 때: 휴대폰에 저장된 썸네일 목록으로 대신해요
+  if (!files.length) { try { const j = await (await fetch('thumbs/index.json')).json(); (j.works || []).forEach(w => { imgOf[w.id] = `thumbs/m/${w.id}.webp`; }); } catch (e) {} }
   files.forEach(p => { const s = p.split('/'); if (s.length === 3 && s[0] === 'artworks' && /\.(jpe?g|png|webp)$/i.test(s[2]) && !imgOf[s[1]]) imgOf[s[1]] = p; });
   if (ids.length < 6) ids = ids.concat(Object.keys(imgOf).filter(k => k !== '01' && !ids.includes(k)).sort());
   ARTS = ids.filter(id => imgOf[id]).slice(0, 6).map(id => ({ id, src: imgOf[id], title: '', free: true }));
@@ -151,7 +153,7 @@ function openPick() {
     g.innerHTML = ARTS.map((a, i) => {
       const s = starsOf(a.id);
       return `<button class="pic ${s ? 'done' : ''}" onclick="startLevel(${i})" aria-label="${i + 1}번 그림">
-        <img src="${toLocal(a.src)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${a.src}'">
+        <img src="${/^\d{2,3}$/.test(a.id) ? `thumbs/${a.id}.webp` : toLocal(a.src)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${toLocal(a.src)}'">
         ${a.free ? '<span class="fr">무료</span>' : ''}<span class="st">${s ? starStr(s) : '도전!'}</span></button>`;
     }).join('') + Array.from({ length: LOCKED }, () => '<div class="pic lock"><b>🖼</b>컬렉션 그림</div>').join('');
   }
@@ -166,7 +168,8 @@ function openPick() {
 function loadImg(a) {
   return new Promise((res, rej) => {
     const tryLoad = (src, next) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = next; im.src = src; };
-    tryLoad(toLocal(a.src), () => tryLoad(a.src, rej));
+    // 원본 → 안 되면(인터넷 없음) 휴대폰에 저장된 중간 크기 썸네일
+    tryLoad(toLocal(a.src), () => tryLoad(a.src, () => /^\d{2,3}$/.test(a.id) ? tryLoad(`thumbs/m/${a.id}.webp`, rej) : rej()));
   });
 }
 function makeLineArt(img, w, h) {
