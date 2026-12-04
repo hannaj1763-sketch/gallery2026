@@ -13,8 +13,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 12px;
+    justify-content: flex-start;   /* 위에 큰 빈칸 없이 바로 보이게 */
+    padding: 16px 12px 24px;
     color: #4a2545;
   }
 
@@ -284,6 +284,7 @@
   <!-- 상단 편의 기능 바 -->
   <div class="top-bar">
     <a class="pill-btn back-pill" href="./">← 갤러리</a>
+    <button class="pill-btn" id="backPetBtn" onclick="backToPet()" style="display:none;background:#fdf2f8;border-color:#db2777">🔙 키우던 아이에게</button>
     <button class="pill-btn" onclick="openEggSelect()">🥚 알 고르기</button>
     <button class="pill-btn" onclick="openNamingModal(false)">✏️ 이름 변경</button>
     <button class="pill-btn" id="soundBtn" onclick="toggleSound()">🔊 소리 ON</button>
@@ -591,14 +592,35 @@ function updateTopUI() {
   document.querySelectorAll('.menu-icon').forEach((el, i) => {
     el.classList.toggle('active', i === state.menuIdx && state.mode === 'PLAY');
   });
+  const bp = document.getElementById('backPetBtn');
+  if (bp) { const on = state.mode === 'EGG_SELECT' && hasPet(); bp.style.display = on ? '' : 'none'; if (on) bp.textContent = `🔙 ${state.name}에게 돌아가기`; }
+}
+// 지금 키우는 아이가 있나요? (알 고르기 화면을 봐도 아이는 그대로 남아 있어요)
+function hasPet() { return !!(state.name && state.species && (state.ageSec > 0 || state.stage > 0)); }
+function backToPet() {
+  if (!hasPet()) return;
+  state.mode = 'PLAY'; closeModal(); updateTopUI(); saveGame();
+  setMsg(`${state.name}가 반갑게 돌아왔어요! 💖`); beep(880, 0.08);
 }
 
-function openEggSelect() {
+function openEggSelect(sure) {
+  // 키우는 아이가 있으면 먼저 물어봐요 — 실수로 눌러도 아이가 사라지지 않게
+  if (!sure && state.mode === 'PLAY' && hasPet()) {
+    document.getElementById('modalTitle').textContent = '🥚 새 알을 볼까요?';
+    document.getElementById('modalBody').innerHTML = `
+      <p style="font-size:13px;text-align:center;line-height:1.6;color:#831843;margin-bottom:10px">
+        지금 <b>${esc(state.name)}</b>를 키우고 있어요.<br>알 구경만 하는 건 괜찮아요. 언제든 <b>🔙 돌아가기</b>로 돌아올 수 있어요.<br>
+        새 알을 <b>부화시키면</b> ${esc(state.name)}는 <b>졸업 앨범</b>에 남아요.</p>
+      <button class="primary-btn" onclick="openEggSelect(true)">🥚 알 구경하기</button>
+      <button class="primary-btn" style="margin-top:6px;background:#fce7f3;color:#be185d" onclick="closeModal()">💖 ${esc(state.name)} 계속 키우기</button>`;
+    document.getElementById('modalBackdrop').classList.add('open');
+    return;
+  }
   state.mode = 'EGG_SELECT';
   state.lightsOff = false;
   closeModal();
   updateTopUI();
-  setMsg('A:다른 알 보기  B:이 알 선택!');
+  setMsg(hasPet() ? `A:다른 알  B:이 알 선택  C:${state.name}에게 돌아가기` : 'A:다른 알 보기  B:이 알 선택!');
   beep(520, 0.07);
 }
 
@@ -627,6 +649,10 @@ function confirmPetName() {
   const cleanName = (input ? input.value.replace(/[<>"'&`\\]/g, '').trim() : '') || '모모';
 
   if (isNewHatch) {
+    // 키우던 아이는 졸업 앨범에 남겨요
+    if (hasPet()) {
+      state.album = (state.album || []).concat({ name: state.name, species: state.species, stage: state.stage, study: state.study, sport: state.sport, poka: (state.poka || []).length, date: new Date().toISOString().slice(0, 10) }).slice(-30);
+    }
     const chosenKey = SPECIES_KEYS[state.eggCursor];
     state.species = chosenKey;
     state.name = cleanName;
@@ -699,6 +725,7 @@ function pressB() {
 function pressC() {
   beep(420, 0.05);
   closeModal();
+  if (state.mode === 'EGG_SELECT' && hasPet()) { backToPet(); return; }   // 알 고르기 중 C(취소) = 키우던 아이에게
   if (state.mode === 'PLAY') {
     setMsg(`${state.name}가 방긋 웃고 있어요 ♪`);
   }
@@ -762,6 +789,7 @@ function showStatusModal() {
     <div class="stat-row"><span>🧠 공부 / 🏃 실기·체력</span><span>🧠 ${state.study} / 🏃 ${state.sport}</span></div>
     <p class="reward">🧠 공부를 많이 하면 박사형, 🏃 실기를 많이 하면 아티스트형,<br>골고루 하면 스타형 화가로 자라요!</p>
     <div class="stat-row"><span>🖼 모은 JJ 그림 포카</span><span>${state.poka.length} / ${WORKS.length || '?'}장</span></div>
+    ${(state.album || []).length ? `<div style="margin-top:8px;font-size:12px;background:#fdf2f8;padding:8px;border-radius:10px"><b>🎓 졸업 앨범 (${state.album.length})</b><br>${state.album.slice().reverse().map(a => `${(SPECIES[a.species] || {}).label || ''} <b>${esc(a.name)}</b> · ${esc(((SPECIES[a.species] || {}).stages || [])[a.stage] || '')} · ${a.date}`).join('<br>')}</div>` : ''}
     <button class="primary-btn" style="margin-top:6px" onclick="openNamingModal(false)">✏️ 이름 바꾸기</button>
   `;
   document.getElementById('modalBackdrop').classList.add('open');
@@ -1160,7 +1188,7 @@ document.querySelectorAll('.hw-btn').forEach(b => b.addEventListener('pointerdow
 loadGame();
 if (state.mode === 'EGG_SELECT') {
   const sp = SPECIES[SPECIES_KEYS[state.eggCursor]];
-  setMsg(`${sp.label} - ${sp.eggName}`);
+  setMsg(hasPet() ? `🔙 키우던 ${state.name}가 기다려요! (C 또는 위 버튼)` : `${sp.label} - ${sp.eggName}`);
 } else {
   setMsg(`${state.name}가 반갑게 인사해요!`);
 }

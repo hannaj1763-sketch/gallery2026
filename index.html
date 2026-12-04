@@ -1957,7 +1957,29 @@
       document.getElementById('msgBtn').innerText = '확인';
       document.getElementById('msgNote').style.display = 'none';
       document.getElementById('msgLater').style.display = 'none';
+      document.getElementById('msgLater').innerText = '나중에 할게요'; document.getElementById('msgLater').onclick = () => closeModal('msgModal');
       document.getElementById('msgBtn').onclick = () => { closeModal('msgModal'); if (onOk) onOk(); };
+      openModal('msgModal');
+    }
+
+    // 🔒 잠긴 작품을 누르면: "이 작품이 걸린 특별전으로 갈까요?" → 원하면 바로 그 특별전 입장권 화면으로
+    function askGoExhibit(id) {
+      const exs = ((EXCFG && EXCFG.exhibitions) || []).filter(e => (e.works || []).includes(id));
+      if (!exs.length) { toastSafe('🔒 이 작품은 특별전에서 만나요!'); return; }
+      const ex = exs[0], a = allArtworks.find(x => x.id === id), name = ex.short || ex.title;
+      if (!IS_APP) { showMsg('📱 앱에서 열려요', `이 작품은 특별전 「${esc(name)}」에 있어요.<br>AGJJ 앱에서 입장권을 받고 볼 수 있어요.`); return; }
+      const seen = visitCount(ex.id);
+      document.getElementById('msgTitle').innerText = '🎟 특별전에서 만나요';
+      document.getElementById('msgSub').innerHTML =
+        (a ? `<img src="${artThumb(a)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:16px;filter:blur(3px) saturate(.8);margin:4px auto 10px;display:block;border:3px solid #fff3">` : '') +
+        `${a ? `「${esc(a.title)}」은(는) ` : '이 작품은 '}<b>제${exNo(ex)}회 특별전 「${esc(name)}」</b>에 걸려 있어요.<br>특별전으로 가 볼까요?` +
+        (seen ? `<br><span style="color:#6ee7b7">✔ 지금까지 ${seen}회 관람했어요</span>` : '');
+      const go = document.getElementById('msgBtn'), later = document.getElementById('msgLater');
+      go.innerText = '🎟 특별전 보러 가기';
+      go.onclick = () => { closeModal('msgModal'); setTimeout(() => openTicket(ex.id), 150); };
+      document.getElementById('msgNote').style.display = 'none';
+      later.style.display = ''; later.innerText = '다음에 볼게요';
+      later.onclick = () => closeModal('msgModal');
       openModal('msgModal');
     }
 
@@ -3832,7 +3854,7 @@
           <button onclick="${IS_APP ? `openTicket('${ex.id}')` : `showMsg('📱 앱에서 열려요', HIDE_AD_UI ? '특별전은 AGJJ 앱에서 입장해요.' : '특별전은 AGJJ 앱에서 광고 1번으로 입장해요.')`}">${IS_APP ? '입장하기 <span class="adb">AD</span>' : '앱에서 보기'}</button></div>`;
         html += `<div class="gallery-grid lock-grid">` + items.map(a => {
           const own = mine.has(a.id); if (!own) nLocked++;
-          return `<div class="art-card ${own ? '' : 'locked'}" onclick="${own ? `openBoxItem('${a.id}')` : (IS_APP ? `openTicket('${ex.id}')` : `showMsg('📱 앱에서 열려요', '이 작품은 특별전 「${esc(ex.short || ex.title)}」에 있어요. AGJJ 앱에서 입장하면 볼 수 있어요.')`)}">
+          return `<div class="art-card ${own ? '' : 'locked'}" onclick="${own ? `openBoxItem('${a.id}')` : `askGoExhibit('${a.id}')`}">
             <div class="thumb-wrapper"><img src="${artThumb(a)}" ${thErr(a)} class="art-thumb" alt="" loading="lazy" decoding="async">${own ? '<div class="thumb-watermark">J.J</div><span class="own-badge"><span class="easel"></span> 내 컬렉션</span>' : '<div class="jjwm"></div><div class="lock-mark">🔒</div>'}</div>
             <div class="art-info"><div class="art-title">${esc(a.title)}</div><div class="art-meta">${own ? esc(a.meta || '') : '🔒 특별전에서 만나요'}</div></div></div>`;
         }).join('') + `</div>`;
@@ -6399,7 +6421,7 @@
       window.jxLuOpen = id => {
         const i = (typeof artworks !== 'undefined' ? artworks : []).findIndex(a => a.id === id);
         if (i >= 0) { openViewerByIndex(i); return; }
-        toastSafe('🔒 이 작품은 특별전에서 만나요!');
+        if (typeof askGoExhibit === 'function') askGoExhibit(id); else toastSafe('🔒 이 작품은 특별전에서 만나요!');
       };
       function openLineup() {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -6459,6 +6481,111 @@
         const box = document.createElement('div'); box.id = 'jxSeaFx'; box.className = 'jx-sea-fx'; box.setAttribute('aria-hidden', 'true');
         box.innerHTML = Array.from({ length: 12 }, (_, i) => `<i style="left:${(i * 8.3 + Math.random() * 6) % 100}%; font-size:${12 + Math.random() * 12}px; animation-duration:${9 + Math.random() * 9}s; animation-delay:${-Math.random() * 18}s">${sea.fx[i % sea.fx.length]}</i>`).join('');
         document.body.appendChild(box); document.documentElement.classList.add('sea-' + sea.id);
+      })();
+
+      // ---------------- 🎁 명절·기념일 깜짝 손님 이벤트 ----------------
+      //  설날·추석·어린이날·크리스마스 4주 전부터 그날(설·추석은 연휴 끝)까지,
+      //  앱 어딘가에 루돌프·산타(크리스마스), 복주머니(설), 보름달 토끼(추석), 풍선(어린이날)이 불쑥 나타나요.
+      //  콕 누르면 💧 물감 보상! 하루 5번까지, 가끔 ✨황금 선물(💧+3). 게임 중에는 나오지 않아요.
+      //  날짜 추가: HOLI 목록에 { id, n, d: [월, 일] 또는 연도별 날짜 } 를 넣으면 돼요.
+      (function holidayGuests() {
+        const LUNAR = { seol: { 2027: '2027-02-07', 2028: '2028-01-27', 2029: '2029-02-13', 2030: '2030-02-03' },
+                        chuseok: { 2026: '2026-09-25', 2027: '2027-09-15', 2028: '2028-10-03', 2029: '2029-09-22', 2030: '2030-09-12' } };
+        // 띠 동물 (설날·새해 손님): 2027 정미년 붉은 양 · 2028 원숭이 · 2029 닭 · 2030 개
+        const ZOD = { 2026: ['🐴', '붉은 말'], 2027: ['🐑', '붉은 양'], 2028: ['🐒', '노란 원숭이'], 2029: ['🐓', '노란 닭'], 2030: ['🐕', '하얀 개'] };
+        const zod = y => (ZOD[y] || ['✨', ''])[0];
+        const HOLI = [
+          { id: 'newyear', n: '새해', d: [1, 1], before: 6, after: 1, g: y => [zod(y), '🎆', '🌅', zod(y)], gold: '🎍', who: y => (ZOD[y] ? ZOD[y][1] + '·해돋이' : '해돋이'), ttl: y => `🌅 ${y} 새해 ${ZOD[y] ? ZOD[y][1] + '의 해' : ''} 손님` },
+          { id: 'halloween', n: '할로윈', d: [10, 31], after: 0, g: ['🎃', '👻', '🦇', '🍬'], gold: '🍭', who: '호박·유령', ttl: '🎃 할로윈 사탕 찾기' },
+          { id: 'xmas', n: '크리스마스', d: [12, 25], after: 0, g: ['🦌', '🎅', '🦌', '⛄'], gold: '🎁', who: '루돌프·산타', ttl: '🎄 크리스마스 깜짝 손님' },
+          { id: 'seol', n: '설날', lunar: 'seol', after: 1, g: y => ['🧧', '🪙', zod(y), '🧧'], gold: '💰', who: y => '복주머니·' + ((ZOD[y] || [, ''])[1].split(' ')[1] || '띠 동물'), ttl: y => `🧧 ${ZOD[y] ? ZOD[y][1] + '의 해 ' : ''}설날 복주머니 찾기` },
+          { id: 'kids', n: '어린이날', d: [5, 5], after: 0, g: ['🎈', '🧸', '🎈', '🦖'], gold: '🎁', who: '풍선·곰돌이', ttl: '🎈 어린이날 깜짝 선물' },
+          { id: 'chuseok', n: '추석', lunar: 'chuseok', after: 1, g: ['🌕', '🐰', '🍡', '🌕'], gold: '🎑', who: '보름달 토끼', ttl: '🌕 추석 달토끼 찾기' }
+        ];
+        const DAY = 86400000, BEFORE = 28, MAX_DAY = 5, K = 'agjj_holi_v1';
+        const dOf = (h, y) => { if (h.lunar) { const v = LUNAR[h.lunar][y]; return v ? new Date(v + 'T00:00:00') : null; } return new Date(y, h.d[0] - 1, h.d[1]); };
+        function current(now = new Date()) {
+          for (const h of HOLI) for (const y of [now.getFullYear(), now.getFullYear() + 1]) {
+            const d = dOf(h, y); if (!d) continue;
+            const start = d.getTime() - (h.before || BEFORE) * DAY, end = d.getTime() + (h.after + 1) * DAY;
+            if (now.getTime() >= start && now.getTime() < end) {
+              const f = v => typeof v === 'function' ? v(y) : v;   // 해마다 바뀌는 손님(띠 동물)
+              return Object.assign({}, h, { g: f(h.g), who: f(h.who), ttl: f(h.ttl), date: d, key: h.id + y, left: Math.ceil((d.getTime() - now.getTime()) / DAY) });
+            }
+          }
+          return null;
+        }
+        const H = current(); if (!H) return;
+        window.jxHoliday = H;
+        const st = () => { const s = get(K, {}) || {}; if (s.day !== today()) { s.day = today(); s.n = 0; s.shown = 0; } s.tot = s.tot || {}; return s; };
+        const busy = () => { const sp = document.getElementById('songPlayer'); return (sp && sp.classList.contains('on')) || document.querySelector('.jl-ov, .jx-ov.on, .tk-modal.active, #viewerModal.active') || document.hidden; };
+        const css = document.createElement('style');
+        css.textContent = `.holi-g{position:fixed;z-index:9500;font-size:54px;line-height:1;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35));transition:transform .2s;touch-action:manipulation}
+          .holi-g::after{content:'';position:absolute;inset:-14px;border-radius:50%;background:radial-gradient(circle,rgba(255,240,180,.55),rgba(255,240,180,0) 70%);z-index:-1;animation:holiGlow 1.2s ease-in-out infinite alternate}
+          .holi-g.gold{font-size:60px}.holi-g.gold::after{background:radial-gradient(circle,rgba(253,224,71,.8),rgba(253,224,71,0) 70%)}
+          .holi-g.pop{transform:scale(1.6) rotate(15deg);opacity:0;transition:transform .35s,opacity .35s}
+          @keyframes holiGlow{to{transform:scale(1.25);opacity:.6}}
+          @keyframes holiPeek{0%{transform:translateY(80px)}20%,80%{transform:translateY(0)}100%{transform:translateY(80px)}}
+          @keyframes holiBob{from{margin-top:-6px}to{margin-top:6px}}
+          .holi-spark{position:fixed;z-index:9501;pointer-events:none;font-size:22px;animation:holiSpark .8s ease-out forwards}
+          @keyframes holiSpark{to{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}`;
+        document.head.appendChild(css);
+        let alive = null;
+        function spawn() {
+          if (alive || busy()) return later(20000);
+          const s = st(); if (s.n >= MAX_DAY) return;
+          const gold = Math.random() < .12, ch = gold ? H.gold : H.g[Math.floor(Math.random() * H.g.length)];
+          const el = document.createElement('div'); el.className = 'holi-g' + (gold ? ' gold' : ''); el.textContent = ch;
+          el.setAttribute('role', 'button'); el.setAttribute('aria-label', H.who + ' 잡기');
+          const W = innerWidth, Hh = innerHeight, mode = Math.floor(Math.random() * 3);
+          // 0: 옆에서 날아와 가로지르기 · 1: 아래에서 빼꼼 · 2: 화면 어딘가에서 둥실
+          let life = 7000;
+          if (mode === 0) {
+            const fromL = Math.random() < .5, y = Hh * (.25 + Math.random() * .45);
+            el.style.top = y + 'px'; el.style.left = (fromL ? -70 : W + 10) + 'px';
+            if (!fromL) el.style.transform = 'scaleX(-1)';
+            el.animate([{ left: (fromL ? -70 : W + 10) + 'px' }, { left: (fromL ? W + 10 : -70) + 'px' }], { duration: life, easing: 'linear' });
+            el.style.animation = 'holiBob .6s ease-in-out infinite alternate';
+          } else if (mode === 1) {
+            el.style.left = (W * (.12 + Math.random() * .7)) + 'px'; el.style.bottom = '-6px';
+            el.style.animation = `holiPeek ${life}ms ease-in-out forwards`;
+          } else {
+            el.style.left = (W * (.1 + Math.random() * .72)) + 'px'; el.style.top = (Hh * (.22 + Math.random() * .5)) + 'px';
+            el.style.animation = 'holiBob .8s ease-in-out infinite alternate'; el.style.opacity = '0'; el.style.transition = 'opacity .4s';
+            requestAnimationFrame(() => el.style.opacity = '1'); life = 5000;
+          }
+          el.addEventListener('click', e => { e.stopPropagation(); catchIt(el, gold, ch); }, { once: true });
+          document.body.appendChild(el); alive = el;
+          const t = setTimeout(() => { if (alive === el) { el.remove(); alive = null; } later(); }, life);
+          el._t = t;
+        }
+        function catchIt(el, gold, ch) {
+          clearTimeout(el._t); const r = el.getBoundingClientRect();
+          el.classList.add('pop'); setTimeout(() => el.remove(), 400); alive = null;
+          for (let i = 0; i < 8; i++) { const p = document.createElement('div'); p.className = 'holi-spark'; p.textContent = ['✨', '⭐', '💖', '🎉'][i % 4];
+            p.style.left = (r.left + r.width / 2) + 'px'; p.style.top = (r.top + r.height / 2) + 'px';
+            const a = i / 8 * Math.PI * 2; p.style.setProperty('--dx', Math.cos(a) * 70 + 'px'); p.style.setProperty('--dy', Math.sin(a) * 70 + 'px');
+            document.body.appendChild(p); setTimeout(() => p.remove(), 850); }
+          const s = st(); s.n++; s.tot[H.key] = (s.tot[H.key] || 0) + 1; put(K, s);
+          const add = gold ? 3 : 1;
+          try { addPaint(add); } catch (e) {}
+          try { navigator.vibrate && navigator.vibrate(gold ? [30, 30, 60] : 40); } catch (e) {}
+          try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain(); o.type = 'triangle';
+            [784, 988, 1319].forEach((f, i) => o.frequency.setValueAtTime(f, A.currentTime + i * .08)); g.gain.setValueAtTime(.12, A.currentTime); g.gain.exponentialRampToValueAtTime(.001, A.currentTime + .35);
+            o.connect(g).connect(A.destination); o.start(); o.stop(A.currentTime + .36); } catch (e) {}
+          toastSafe(`${ch} ${gold ? '황금 선물!' : '찾았다!'} 💧 +${add} · 오늘 ${s.n}/${MAX_DAY} · 이번 ${H.n} ${s.tot[H.key]}번째`);
+          try { track('holi'); } catch (e) {}
+          if (s.n < MAX_DAY) later();
+          else setTimeout(() => toastSafe(`🎉 오늘의 ${H.who}를 다 찾았어요! 내일 또 만나요`), 2200);
+        }
+        function later(ms) { setTimeout(spawn, ms || (45000 + Math.random() * 75000)); }
+        window.jxHoliSpawn = spawn;   // 45초~2분 사이에 한 번
+        // 오늘 처음이면 안내 한 번
+        setTimeout(() => {
+          const s = st();
+          if (!s.shown && s.n < MAX_DAY) { s.shown = 1; put(K, s); toastSafe(`${H.ttl} 이벤트! ${H.n} ${H.left > 0 ? 'D-' + H.left : '당일'} · 앱 곳곳에 나타나는 ${H.who}를 콕 눌러 보세요 (하루 ${MAX_DAY}번)`); }
+          later(12000 + Math.random() * 8000);
+        }, 6000);
       })();
 
       // ---------------- 🔙 휴대폰 '뒤로 가기' 버튼 = 화면 왼쪽 위 ← 와 똑같이 ----------------
