@@ -1076,6 +1076,11 @@
     .lu-it:active .lu-ph { transform: scale(.94); }
     .lu-it .nm { margin-top: 7px; font-size: clamp(12px, 3.3vw, 14.5px); font-weight: 900; line-height: 1.2; word-break: keep-all; letter-spacing: -.3px; padding: 0 2px; }
     .lu-it .sb { font-size: clamp(10.5px, 2.8vw, 12px); font-weight: 800; color: #374151; }
+    .collect-tip { position: absolute; right: 0; left: auto; transform: translateY(-6px); top: calc(100% + 8px); z-index: 30; width: max-content; max-width: min(86vw, 340px);
+      background: #fffbeb; color: #3b2a1a; border: 2px solid #f59e0b; border-radius: 14px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; text-align: left;
+      box-shadow: 0 8px 20px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; }
+    .collect-tip.on { opacity: 1; pointer-events: auto; transform: translateY(0); }
+    .collect-tip button { margin-left: 6px; border: none; border-radius: 99px; background: #f59e0b; color: #1a1a1a; font-weight: 800; padding: 4px 10px; font-size: 12px; }
     .lu-it.lock .lu-ph img { filter: blur(1.2px) saturate(.85); }
     .lu-it.lock .lu-ph::before { content: '🔒'; position: absolute; right: 2px; bottom: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 13px; z-index: 2; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
     .lu-it .nw { position: absolute; top: -2px; right: -4px; z-index: 3; background: #f43f5e; color: #fff; font: 900 10px/1 Arial, sans-serif; padding: 3px 6px; border-radius: 99px; border: 2px solid #fff; }
@@ -1581,7 +1586,7 @@
         <span id="viewerTitle" style="font-weight: 600; font-size: 16px;">작품명</span>
         <span id="viewerCounter" class="viewer-counter"></span>
       </div>
-      <div style="display:flex; align-items:center; gap:10px;">
+      <div style="display:flex; align-items:center; gap:10px; position:relative;">
         <button id="collectBtn" class="collect-btn" onclick="collectCurrent()">📥 Add to Collection</button>
         <button onclick="closeViewer()" style="background:none; border:none; color:#fff; font-size:26px; cursor:pointer;">&times;</button>
       </div>
@@ -1884,8 +1889,11 @@
       (EXCFG.exhibitions || []).forEach(e => (e.works || []).forEach(id => ids.add(id)));
       return ids;
     }
+    // 🔓 [BOOKMARK: 모든 작품 공개] true 이면 자물쇠 없이 모든 그림이 보여요 (특별전·입장권 코드는 그대로 남겨 둠)
+    //    다시 잠그려면 false 로만 바꾸세요. 게임·카드에는 여전히 '로비 대표작 + 내 컬렉션' 그림이 쓰여요.
+    const OPEN_ALL = true;
     function visibleArtworks(list) {
-      if (!EXCFG) return list;
+      if (!EXCFG || OPEN_ALL) return list;
       const lobby = new Set(EXCFG.lobby || []);
       const show = new Set(lobby);
       const tk = IS_APP ? activeTicket() : null;
@@ -3738,6 +3746,17 @@
       const has = getBox().ids.includes(art.id);
       btn.classList.toggle('done', has);
       btn.innerText = has ? '✓ In My Collection' : '📥 Add to Collection';
+      // 아직 안 담은 그림이면 살짝 물어봐요: 컬렉션에 담아야 게임·말씀카드·아트쏭에 쓸 수 있어서 (그림마다 하루 한 번)
+      let tip = document.getElementById('collectTip');
+      if (!tip) { tip = document.createElement('div'); tip.id = 'collectTip'; tip.className = 'collect-tip'; btn.insertAdjacentElement('afterend', tip); }
+      tip.classList.remove('on');
+      const key = 'agjj_ctip_' + new Date().toISOString().slice(0, 10), seen = lsGet(key, []);
+      if (!has && !seen.includes(art.id)) {
+        tip.innerHTML = `🎮 이 그림, 컬렉션에 담을까요? 담으면 <b>게임·말씀카드·아트쏭</b>에 쓸 수 있어요 <button onclick="event.stopPropagation(); collectCurrent()">담기</button>`;
+        clearTimeout(window.__ctipT); window.__ctipT = setTimeout(() => tip.classList.add('on'), 900);
+        setTimeout(() => tip.classList.remove('on'), 7000);
+        try { localStorage.setItem(key, JSON.stringify(seen.concat(art.id).slice(-200))); } catch (e) {}
+      }
     }
     function collectCurrent() {
       const art = artworks[currentIndex];
